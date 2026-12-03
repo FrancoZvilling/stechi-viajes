@@ -1,4 +1,4 @@
-import React, { useState, lazy, Suspense } from 'react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { HashRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -7,6 +7,7 @@ import ScrollToTop from './components/ScrollToTop';
 import ErrorBoundary from './components/ErrorBoundary';
 import ProtectedRoute from './components/ProtectedRoute';
 import { TripsProvider } from './context/TripsContext';
+import { trackPageView } from './utils/analytics';
 
 // Eager home page for fast first paint
 import Home from './pages/Home';
@@ -34,6 +35,10 @@ function AppLayout() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith('/admin');
+
+  useEffect(() => {
+    trackPageView(location.pathname);
+  }, [location.pathname]);
 
   return (
     <div className={`min-h-screen flex flex-col overflow-x-clip ${isAdminRoute ? '' : 'pt-20'}`}>

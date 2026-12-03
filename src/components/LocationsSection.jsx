@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { MapPin, Phone, Mail, Clock, Instagram, MessageCircle } from 'lucide-react';
+import { trackEvent } from '../utils/analytics';
 
 const contactInfo = {
     address: 'Cordoba 1147 - Piso 14 Of 2\nGaleria la Favorita - Rosario Santa Fe',
@@ -105,7 +106,7 @@ const LocationsSection = () => {
                                 Síguenos en nuestras redes
                             </h4>
                             <div className="flex gap-4">
-                                <a href="https://www.instagram.com/stechitours?igsh=MXcyZjVlN2hubjBsbA==" target="_blank" rel="noopener noreferrer" aria-label="Instagram de Stechi Tours" className="bg-primary/5 hover:bg-primary text-primary hover:text-white p-3 rounded-full transition-all shadow-sm">
+                                <a href="https://www.instagram.com/stechitours?igsh=MXcyZjVlN2hubjBsbA==" target="_blank" rel="noopener noreferrer" onClick={() => trackEvent('instagramClicks')} aria-label="Instagram de Stechi Tours" className="bg-primary/5 hover:bg-primary text-primary hover:text-white p-3 rounded-full transition-all shadow-sm">
                                     <Instagram size={22} />
                                 </a>
                             </div>
@@ -115,6 +116,7 @@ const LocationsSection = () => {
                             href="https://wa.me/5493412517677?text=Hola,%20quiero%20consultar%20sobre%20un%20viaje"
                             target="_blank"
                             rel="noopener noreferrer"
+                            onClick={() => trackEvent('waContactClicks')}
                             className="mt-8 w-full bg-[#25D366] hover:bg-[#1ebd5b] text-white font-sans font-bold py-4 px-6 rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 group"
                         >
                             <MessageCircle size={24} className="group-hover:scale-110 transition-transform" />

@@ -14,6 +14,7 @@ import {
     formatTripDates,
     sanitizePdfFileName
 } from '../utils/tripFormatters';
+import { trackTripView, trackEvent } from '../utils/analytics';
 
 const iconMap = {
     Plane: <Plane size={14} />,
@@ -41,6 +42,12 @@ const PackageDetails = () => {
     useEffect(() => {
         window.scrollTo(0, 0);
     }, [id]);
+
+    useEffect(() => {
+        if (pkg?.id) {
+            trackTripView(pkg.id);
+        }
+    }, [pkg?.id]);
 
     if (isLoading) {
         return (
@@ -177,6 +184,11 @@ const PackageDetails = () => {
                                     <PDFDownloadLink
                                         document={<ItineraryPDF pkg={pkg} />}
                                         fileName={sanitizePdfFileName(pkg.title)}
+                                        onClick={(_, instance) => {
+                                            if (!instance?.loading) {
+                                                trackEvent('pdfDownloads', { tripId: pkg.id });
+                                            }
+                                        }}
                                         className="w-full bg-white border border-gray-200 hover:border-secondary hover:bg-blue-50/50 text-primary font-bold py-4 px-6 rounded-2xl transition-all shadow-sm hover:shadow-md flex items-center justify-center gap-3 group"
                                     >
                                         {({ loading }) => (
@@ -243,11 +255,12 @@ const PackageDetails = () => {
                                 href={buildReserveWhatsAppUrl(pkg.title)}
                                 target="_blank"
                                 rel="noopener noreferrer"
+                                onClick={() => trackEvent('waReserveClicks', { tripId: pkg.id })}
                                 className="w-full bg-secondary hover:bg-blue-600 text-white font-bold py-4 px-8 rounded-full shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all transform mb-4 text-lg cursor-pointer flex items-center justify-center text-center"
                             >
                                 Reservar Ahora
                             </a>
-                            <a href={buildConsultWhatsAppUrl(pkg.title)} target="_blank" rel="noopener noreferrer" className="w-full bg-green-50 hover:bg-green-500 text-green-600 hover:text-white font-bold py-4 px-8 rounded-full transition-all transform flex items-center justify-center gap-2 border border-green-200 hover:border-green-500">
+                            <a href={buildConsultWhatsAppUrl(pkg.title)} target="_blank" rel="noopener noreferrer" onClick={() => trackEvent('waConsultClicks', { tripId: pkg.id })} className="w-full bg-green-50 hover:bg-green-500 text-green-600 hover:text-white font-bold py-4 px-8 rounded-full transition-all transform flex items-center justify-center gap-2 border border-green-200 hover:border-green-500">
                                 Consultar por Asesor
                             </a>
                         </motion.div>

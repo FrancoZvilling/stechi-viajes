@@ -2,6 +2,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Send } from 'lucide-react';
 import logoImg from '../assets/logo-navbar.jpg';
+import { trackEvent } from '../utils/analytics';
 
 const ReservationModal = ({ isOpen, onClose }) => {
     return (
@@ -71,6 +72,7 @@ const ReservationModal = ({ isOpen, onClose }) => {
                             const message = e.target.consulta.value;
                             const text = `${message}\n\nMis datos de contacto:\nEmail: ${email}\nTeléfono: ${phone}`;
                             const url = `https://wa.me/5493412517677?text=${encodeURIComponent(text)}`;
+                            trackEvent('modalReserveSubmits');
                             window.open(url, '_blank', 'noopener,noreferrer');
                             onClose(); 
                         }}>

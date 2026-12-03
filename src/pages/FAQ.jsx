@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
+import { trackEvent } from '../utils/analytics';
 
 const faqs = [
     { q: "✈️ ¿Cómo empiezo a organizar mi viaje?", a: "Podés contactarnos a través del formulario, WhatsApp o redes. A partir de ahí, te hacemos algunas preguntas para entender lo que buscás y empezamos a diseñar tu viaje a medida." },
@@ -61,7 +62,7 @@ const FAQ = () => {
                 >
                     <h4 className="text-xl font-serif font-bold text-primary mb-2">¿Tenés alguna otra duda?</h4>
                     <p className="text-gray-600 font-sans mb-6">Estamos a un mensaje de distancia para ayudarte.</p>
-                    <a href="https://wa.me/5493412517677?text=Hola,%20tengo%20una%20duda%20sobre%20un%20viaje" target="_blank" rel="noopener noreferrer" className="inline-block bg-secondary hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-full shadow-lg transition-transform hover:-translate-y-1">
+                    <a href="https://wa.me/5493412517677?text=Hola,%20tengo%20una%20duda%20sobre%20un%20viaje" target="_blank" rel="noopener noreferrer" onClick={() => trackEvent('waContactClicks')} className="inline-block bg-secondary hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-full shadow-lg transition-transform hover:-translate-y-1">
                         Contactate
                     </a>
                 </motion.div>

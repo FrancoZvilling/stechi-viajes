@@ -4,6 +4,7 @@ import { Search, MapPin, Calendar, Users, ChevronLeft, ChevronRight, Image as Im
 import { useNavigate, Link } from 'react-router-dom';
 import { useTrips } from '../hooks/useTrips';
 import { hasDiscountOffer } from '../utils/tripFormatters';
+import { trackEvent } from '../utils/analytics';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 
@@ -48,6 +49,7 @@ const HeroSection = () => {
 
     const handleSearch = (e) => {
         e.preventDefault();
+        trackEvent('heroSearches', { immediate: false });
         const params = new URLSearchParams();
         if (selectedCountry) params.append('country', selectedCountry);
         if (startDate) params.append('start', startDate.toISOString());

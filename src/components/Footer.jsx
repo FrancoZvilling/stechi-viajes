@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Instagram } from 'lucide-react';
 import logoImg from '../assets/logo-navbar.jpg';
+import { trackEvent } from '../utils/analytics';
 
 const Footer = () => {
     return (
@@ -27,7 +28,7 @@ const Footer = () => {
                             Hacemos realidad tus sueños de viaje con experiencias únicas y personalizadas. Tu próxima aventura comienza aquí.
                         </p>
                         <div className="flex justify-center gap-4">
-                            <a href="https://www.instagram.com/stechitours?igsh=MXcyZjVlN2hubjBsbA==" target="_blank" rel="noopener noreferrer" aria-label="Instagram de Stechi Tours" className="bg-white/10 hover:bg-secondary p-2 rounded-full transition-colors cursor-pointer">
+                            <a href="https://www.instagram.com/stechitours?igsh=MXcyZjVlN2hubjBsbA==" target="_blank" rel="noopener noreferrer" onClick={() => trackEvent('instagramClicks')} aria-label="Instagram de Stechi Tours" className="bg-white/10 hover:bg-secondary p-2 rounded-full transition-colors cursor-pointer">
                                 <Instagram size={20} />
                             </a>
                         </div>

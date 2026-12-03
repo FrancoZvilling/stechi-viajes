@@ -17,10 +17,114 @@ service cloud.firestore {
         && data.type is string && data.type.size() <= 100;
     }
 
+    function isValidDateId(dateId) {
+      return dateId.matches('^20[2-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function analyticsAllowedKeys() {
+      return [
+        'date',
+        'uniqueVisitors',
+        'pageViews',
+        'deviceMobile',
+        'deviceDesktop',
+        'waReserveClicks',
+        'waConsultClicks',
+        'waContactClicks',
+        'modalReserveSubmits',
+        'pdfDownloads',
+        'heroSearches',
+        'instagramClicks',
+        'pages',
+        'tripViews',
+        'tripReserves',
+        'tripPdfDownloads',
+        'categoryClicks'
+      ];
+    }
+
+    function isValidCounterCreate(key) {
+      return !(key in request.resource.data)
+        || (request.resource.data[key] is int
+            && request.resource.data[key] >= 0
+            && request.resource.data[key] <= 25);
+    }
+
+    function isValidCounterUpdate(key) {
+      return !(key in request.resource.data.diff(resource.data).affectedKeys())
+        || (request.resource.data[key] is int
+            && request.resource.data[key] > resource.data.get(key, 0)
+            && request.resource.data[key] <= resource.data.get(key, 0) + 25);
+    }
+
+    function isValidMapCreate(key, maxSize) {
+      return !(key in request.resource.data)
+        || (request.resource.data[key] is map && request.resource.data[key].size() <= maxSize);
+    }
+
+    function isValidMapUpdate(key, maxSize) {
+      return !(key in request.resource.data.diff(resource.data).affectedKeys())
+        || (request.resource.data[key] is map
+            && request.resource.data[key].size() <= maxSize
+            && request.resource.data[key].diff(resource.data.get(key, {})).removedKeys().size() == 0
+            && request.resource.data[key].diff(resource.data.get(key, {})).affectedKeys().size() <= 20);
+    }
+
+    function isValidAnalyticsCreate(dateId) {
+      return isValidDateId(dateId)
+        && request.resource.data.keys().hasOnly(analyticsAllowedKeys())
+        && request.resource.data.date == dateId
+        && isValidCounterCreate('uniqueVisitors')
+        && isValidCounterCreate('pageViews')
+        && isValidCounterCreate('deviceMobile')
+        && isValidCounterCreate('deviceDesktop')
+        && isValidCounterCreate('waReserveClicks')
+        && isValidCounterCreate('waConsultClicks')
+        && isValidCounterCreate('waContactClicks')
+        && isValidCounterCreate('modalReserveSubmits')
+        && isValidCounterCreate('pdfDownloads')
+        && isValidCounterCreate('heroSearches')
+        && isValidCounterCreate('instagramClicks')
+        && isValidMapCreate('pages', 30)
+        && isValidMapCreate('tripViews', 150)
+        && isValidMapCreate('tripReserves', 150)
+        && isValidMapCreate('tripPdfDownloads', 150)
+        && isValidMapCreate('categoryClicks', 60);
+    }
+
+    function isValidAnalyticsUpdate(dateId) {
+      return isValidDateId(dateId)
+        && request.resource.data.keys().hasOnly(analyticsAllowedKeys())
+        && request.resource.data.date == dateId
+        && request.resource.data.diff(resource.data).removedKeys().size() == 0
+        && isValidCounterUpdate('uniqueVisitors')
+        && isValidCounterUpdate('pageViews')
+        && isValidCounterUpdate('deviceMobile')
+        && isValidCounterUpdate('deviceDesktop')
+        && isValidCounterUpdate('waReserveClicks')
+        && isValidCounterUpdate('waConsultClicks')
+        && isValidCounterUpdate('waContactClicks')
+        && isValidCounterUpdate('modalReserveSubmits')
+        && isValidCounterUpdate('pdfDownloads')
+        && isValidCounterUpdate('heroSearches')
+        && isValidCounterUpdate('instagramClicks')
+        && isValidMapUpdate('pages', 30)
+        && isValidMapUpdate('tripViews', 150)
+        && isValidMapUpdate('tripReserves', 150)
+        && isValidMapUpdate('tripPdfDownloads', 150)
+        && isValidMapUpdate('categoryClicks', 60);
+    }
+
     match /trips/{tripId} {
       allow read: if true;
       allow create, update: if isAdmin() && isValidTrip();
       allow delete: if isAdmin();
+    }
+
+    match /analytics_daily/{dateId} {
+      allow read, delete: if isAdmin();
+      allow create: if isValidAnalyticsCreate(dateId);
+      allow update: if isValidAnalyticsUpdate(dateId);
     }
 
     // Denegar cualquier otra colección por defecto

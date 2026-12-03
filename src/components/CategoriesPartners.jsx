@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { useTrips } from '../hooks/useTrips';
+import { trackEvent } from '../utils/analytics';
 
 const fallbackCategories = [
     { id: 1, name: 'Playas y Sol', count: 0, image: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=2073&auto=format&fit=crop' },
@@ -71,6 +72,7 @@ const CategoriesPartners = () => {
                             <Link
                                 key={cat.id}
                                 to={`/destinos?type=${encodeURIComponent(cat.name)}`}
+                                onClick={() => trackEvent('categoryClick', { categoryName: cat.name })}
                                 className="block"
                             >
                                 <motion.div
