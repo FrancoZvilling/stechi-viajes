@@ -1,36 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { auth, db, storage } from '../firebase';
+import { auth, db } from '../firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { collection, onSnapshot, query, orderBy, deleteDoc, doc } from 'firebase/firestore';
-import { ref, deleteObject } from 'firebase/storage';
-import { LogOut, Plus, MapPin, Edit, Trash2 } from 'lucide-react';
+import { deleteDoc, doc } from 'firebase/firestore';
+import { LogOut, Plus, MapPin, Edit, Trash2, AlertCircle, RotateCcw } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { isAdminUser } from '../utils/adminAuth';
+import { getDisplayPrice } from '../utils/tripFormatters';
+import { deleteStorageFileSafe } from '../utils/storageHelpers';
+import { useTrips } from '../hooks/useTrips';
 
 const AdminDashboard = () => {
-    const [user, setUser] = useState(null);
-    const [trips, setTrips] = useState([]);
-    const [isLoading, setIsLoading] = useState(true);
+    const [user, setUser] = useState(() => auth.currentUser);
+    const { trips, isLoading, error, retry } = useTrips();
     const navigate = useNavigate();
 
-    // Verify Auth & Load Trips
+    // Sync Auth state cleanly (ProtectedRoute ya bloquea accesos no autorizados)
     useEffect(() => {
         const unsubscribeAuth = onAuthStateChanged(auth, (currentUser) => {
-            if (!currentUser) {
-                navigate('/admin'); // Redirect to login
+            if (!currentUser || !isAdminUser(currentUser)) {
+                navigate('/admin', { replace: true });
             } else {
                 setUser(currentUser);
-                // Load Trips from Firestore
-                const q = query(collection(db, 'trips'), orderBy('createdAt', 'desc'));
-                const unsubscribeTrips = onSnapshot(q, (snapshot) => {
-                    const tripsData = snapshot.docs.map(doc => ({
-                        id: doc.id,
-                        ...doc.data()
-                    }));
-                    setTrips(tripsData);
-                    setIsLoading(false);
-                });
-                return () => unsubscribeTrips();
             }
         });
         return () => unsubscribeAuth();
@@ -39,9 +30,9 @@ const AdminDashboard = () => {
     const handleLogout = async () => {
         try {
             await signOut(auth);
-            navigate('/admin');
-        } catch (error) {
-            console.error("Error signing out: ", error);
+            navigate('/admin', { replace: true });
+        } catch (err) {
+            console.error("Error signing out: ", err);
         }
     };
 
@@ -50,14 +41,11 @@ const AdminDashboard = () => {
             try {
                 // Borrar documento de Firestore
                 await deleteDoc(doc(db, 'trips', tripId));
-                
-                // Borrar imagen de Storage si existe
-                if (imageUrl && !imageUrl.includes('placeholder')) {
-                    const imageRef = ref(storage, imageUrl);
-                    await deleteObject(imageRef).catch(e => console.log('Error borrando imagen (puede que ya no exista):', e));
-                }
-            } catch (error) {
-                console.error("Error al borrar el viaje:", error);
+
+                // Borrar imagen de Storage solo si pertenece a Firebase Storage (sin bloquear ni lanzar falsa alerta)
+                await deleteStorageFileSafe(imageUrl);
+            } catch (err) {
+                console.error("Error al borrar el viaje:", err);
                 alert("Hubo un error al intentar borrar el viaje. Revisa la consola.");
             }
         }
@@ -100,7 +88,20 @@ const AdminDashboard = () => {
                 </div>
 
                 {/* Trips List */}
-                {trips.length === 0 ? (
+                {error ? (
+                    <div className="bg-red-50 border border-red-200 rounded-3xl p-10 text-center max-w-xl mx-auto">
+                        <AlertCircle size={40} className="mx-auto text-red-500 mb-3" />
+                        <h3 className="text-xl font-serif font-bold text-primary mb-2">No se pudieron cargar los viajes</h3>
+                        <p className="text-gray-600 font-sans text-sm mb-6">Verifica tu conexión a internet o los permisos de Firebase e intenta nuevamente.</p>
+                        <button
+                            type="button"
+                            onClick={retry}
+                            className="bg-primary hover:bg-secondary text-white font-bold py-2.5 px-6 rounded-xl inline-flex items-center gap-2 transition-colors cursor-pointer"
+                        >
+                            <RotateCcw size={16} /> Reintentar
+                        </button>
+                    </div>
+                ) : trips.length === 0 ? (
                     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="bg-white rounded-3xl p-16 text-center shadow-sm border border-gray-100 flex flex-col items-center">
                         <div className="w-24 h-24 bg-gray-50 rounded-full flex flex-col items-center justify-center text-gray-300 mb-6">
                             <MapPin size={40} />
@@ -126,7 +127,7 @@ const AdminDashboard = () => {
                                         <span className="text-xs font-bold text-primary bg-gray-50 px-2 py-1 rounded-md">{trip.country}</span>
                                     </div>
                                     <h3 className="font-serif font-bold text-primary text-lg truncate mb-1">{trip.title}</h3>
-                                    <p className="text-gray-500 font-sans text-sm font-bold mb-4">{trip.consultPrice ? 'Consultar Tarifa' : trip.price}</p>
+                                    <p className="text-gray-500 font-sans text-sm font-bold mb-4">{getDisplayPrice(trip)}</p>
                                     
                                     <div className="flex gap-2 pt-4 border-t border-gray-100 mt-auto">
                                         <Link to={`/admin/editar-viaje/${trip.id}`} className="flex-1 bg-gray-50 hover:bg-gray-100 text-primary font-bold text-sm py-2 rounded-lg flex justify-center items-center gap-2 transition-colors">

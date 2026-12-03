@@ -3,8 +3,7 @@ import { motion } from 'framer-motion';
 import { Plane, Hotel, Coffee, Map, Umbrella, Mountain, Camera, Calendar, Users, Sun, Snowflake, Bus, Ship, Utensils } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useTrips } from '../hooks/useTrips';
-import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
+import { isConsultPrice, getDisplayPrice, hasDiscountOffer, formatTripDates } from '../utils/tripFormatters';
 
 const iconMap = {
     Plane: <Plane size={14} />,
@@ -23,17 +22,10 @@ const iconMap = {
 };
 
 const ProductGrid = () => {
-    const { trips, isLoading } = useTrips();
+    const { trips, isLoading, error, retry } = useTrips();
     
     // Get trips marked as Featured
     const featuredPackages = trips.filter(trip => trip.isFeatured).slice(0, 6); // Max 6 para la grilla
-
-    const formatTripDates = (startIso, endIso) => {
-        if (!startIso || !endIso) return 'Fechas Flexibles';
-        const start = new Date(startIso);
-        const end = new Date(endIso);
-        return `${format(start, 'dd MMM', { locale: es })} - ${format(end, 'dd MMM', { locale: es })}`;
-    };
 
     return (
         <section id="destinos" className="py-24 bg-gray-50">
@@ -67,6 +59,18 @@ const ProductGrid = () => {
                     <div className="py-20 text-center flex flex-col items-center">
                          <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent mb-2"></div>
                          <p className="text-gray-500">Cargando paquetes destacados...</p>
+                    </div>
+                ) : error ? (
+                    <div className="py-16 px-6 text-center bg-white rounded-3xl shadow-sm border border-red-100 max-w-2xl mx-auto">
+                        <h3 className="text-2xl font-serif text-primary font-bold mb-2">No pudimos cargar los paquetes</h3>
+                        <p className="text-gray-500 font-sans mb-6">Hubo un problema temporal de conexión. Por favor intenta nuevamente.</p>
+                        <button
+                            type="button"
+                            onClick={retry}
+                            className="bg-secondary hover:bg-blue-600 text-white font-bold py-2.5 px-6 rounded-full transition-colors cursor-pointer"
+                        >
+                            Reintentar
+                        </button>
                     </div>
                 ) : featuredPackages.length === 0 ? (
                     <div className="py-20 text-center bg-white rounded-3xl shadow-sm border border-gray-100 max-w-3xl mx-auto">
@@ -131,17 +135,19 @@ const ProductGrid = () => {
                                 </div>
 
                                 <div className="flex items-end justify-between mt-auto">
-                                            <div>
-                                                {pkg.price && !pkg.price.toLowerCase().includes('consultar') && (
-                                                    <span className="text-xs text-gray-400 block font-semibold uppercase tracking-wider">Desde</span>
-                                                )}
-                                                <div className="flex items-center gap-2">
-                                                    <span className={`font-bold text-primary font-sans ${pkg.price && pkg.price.toLowerCase().includes('consultar') ? 'text-lg max-w-[120px] leading-tight' : 'text-2xl'}`}>{pkg.price}</span>
-                                                    {pkg.originalPrice && (!pkg.price || !pkg.price.toLowerCase().includes('consultar')) && (
-                                                        <span className="text-sm text-gray-400 line-through font-medium">{pkg.originalPrice}</span>
-                                                    )}
-                                                </div>
-                                            </div>
+                                    <div>
+                                        {!isConsultPrice(pkg) && (
+                                            <span className="text-xs text-gray-400 block font-semibold uppercase tracking-wider">Desde</span>
+                                        )}
+                                        <div className="flex items-center gap-2">
+                                            <span className={`font-bold text-primary font-sans ${isConsultPrice(pkg) ? 'text-lg max-w-[140px] leading-tight' : 'text-2xl'}`}>
+                                                {getDisplayPrice(pkg)}
+                                            </span>
+                                            {hasDiscountOffer(pkg) && (
+                                                <span className="text-sm text-gray-400 line-through font-medium">{pkg.originalPrice}</span>
+                                            )}
+                                        </div>
+                                    </div>
                                     <Link to={`/paquete/${pkg.id}`} className="bg-primary hover:bg-secondary text-white p-3 rounded-full transition-colors shadow-lg group-hover:shadow-xl group-hover:scale-105 transform inline-block">
                                         <Plane size={20} className="transform rotate-45" />
                                     </Link>

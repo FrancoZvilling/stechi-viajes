@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { MapPin, Phone, Mail, Clock, Facebook, Instagram, MessageCircle } from 'lucide-react';
+import { MapPin, Phone, Mail, Clock, Instagram, MessageCircle } from 'lucide-react';
 
 const contactInfo = {
     address: 'Cordoba 1147 - Piso 14 Of 2\nGaleria la Favorita - Rosario Santa Fe',
@@ -105,10 +105,7 @@ const LocationsSection = () => {
                                 Síguenos en nuestras redes
                             </h4>
                             <div className="flex gap-4">
-                                <a href="#" className="bg-primary/5 hover:bg-primary text-primary hover:text-white p-3 rounded-full transition-all shadow-sm">
-                                    <Facebook size={22} />
-                                </a>
-                                <a href="https://www.instagram.com/stechitours?igsh=MXcyZjVlN2hubjBsbA==" target="_blank" rel="noopener noreferrer" className="bg-primary/5 hover:bg-primary text-primary hover:text-white p-3 rounded-full transition-all shadow-sm">
+                                <a href="https://www.instagram.com/stechitours?igsh=MXcyZjVlN2hubjBsbA==" target="_blank" rel="noopener noreferrer" aria-label="Instagram de Stechi Tours" className="bg-primary/5 hover:bg-primary text-primary hover:text-white p-3 rounded-full transition-all shadow-sm">
                                     <Instagram size={22} />
                                 </a>
                             </div>

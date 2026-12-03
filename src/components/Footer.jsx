@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Facebook, Instagram, Heart } from 'lucide-react';
+import { Instagram } from 'lucide-react';
 import logoImg from '../assets/logo-navbar.jpg';
 
 const Footer = () => {
@@ -10,7 +10,7 @@ const Footer = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-12 mb-16">
                     {/* Brand Column */}
                     <div className="flex flex-col items-center text-center">
-                        <a href="#" className="flex flex-col items-center gap-3 mb-6 group">
+                        <Link to="/" className="flex flex-col items-center gap-3 mb-6 group">
                             <div className="w-16 h-auto md:w-20 transition-transform hover:scale-105 flex items-center justify-center shrink-0 bg-white p-1 rounded-xl">
                                 <img src={logoImg} alt="Stechi Tours Logo" className="w-full h-auto object-contain block rounded-lg" />
                             </div>
@@ -22,15 +22,12 @@ const Footer = () => {
                                     VIAJES Y TURISMO
                                 </span>
                             </div>
-                        </a>
+                        </Link>
                         <p className="font-sans text-white/70 text-sm leading-relaxed mb-6">
                             Hacemos realidad tus sueños de viaje con experiencias únicas y personalizadas. Tu próxima aventura comienza aquí.
                         </p>
                         <div className="flex justify-center gap-4">
-                            <a href="#" className="bg-white/10 hover:bg-secondary p-2 rounded-full transition-colors cursor-pointer">
-                                <Facebook size={20} />
-                            </a>
-                            <a href="https://www.instagram.com/stechitours?igsh=MXcyZjVlN2hubjBsbA==" target="_blank" rel="noopener noreferrer" className="bg-white/10 hover:bg-secondary p-2 rounded-full transition-colors cursor-pointer">
+                            <a href="https://www.instagram.com/stechitours?igsh=MXcyZjVlN2hubjBsbA==" target="_blank" rel="noopener noreferrer" aria-label="Instagram de Stechi Tours" className="bg-white/10 hover:bg-secondary p-2 rounded-full transition-colors cursor-pointer">
                                 <Instagram size={20} />
                             </a>
                         </div>

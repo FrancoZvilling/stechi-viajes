@@ -1,23 +1,31 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { auth } from '../firebase';
-import { signInWithEmailAndPassword, onAuthStateChanged } from 'firebase/auth';
+import { signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'firebase/auth';
 import { Lock, Mail, AlertCircle, ArrowLeft } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { isAdminUser } from '../utils/adminAuth';
 
 const AdminLogin = () => {
+    const location = useLocation();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const [error, setError] = useState('');
+    const [error, setError] = useState(
+        location.state?.unauthorized ? 'Esta cuenta no tiene permisos de administrador.' : ''
+    );
     const [isLoading, setIsLoading] = useState(false);
     const navigate = useNavigate();
 
-    // Redirigir si ya está logueado
+    // Redirigir si ya está logueado como administrador autorizado
     useEffect(() => {
         const unsubscribe = onAuthStateChanged(auth, (user) => {
             if (user) {
-                navigate('/admin/dashboard');
+                if (isAdminUser(user)) {
+                    navigate('/admin/dashboard', { replace: true });
+                } else {
+                    signOut(auth).catch(() => {});
+                    setError('Esta cuenta no tiene permisos de administrador.');
+                }
             }
         });
         return () => unsubscribe();
@@ -29,8 +37,13 @@ const AdminLogin = () => {
         setIsLoading(true);
 
         try {
-            await signInWithEmailAndPassword(auth, email, password);
-            navigate('/admin/dashboard');
+            const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
+            if (!isAdminUser(credential.user)) {
+                await signOut(auth);
+                setError('Esta cuenta no tiene permisos de administrador.');
+                return;
+            }
+            navigate('/admin/dashboard', { replace: true });
         } catch (err) {
             console.error(err);
             setError('Credenciales incorrectas o problema de conexión.');

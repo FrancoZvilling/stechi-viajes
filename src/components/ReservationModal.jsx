@@ -4,11 +4,16 @@ import { X, Send } from 'lucide-react';
 import logoImg from '../assets/logo-navbar.jpg';
 
 const ReservationModal = ({ isOpen, onClose }) => {
-    if (!isOpen) return null;
-
     return (
         <AnimatePresence>
-            <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+            {isOpen && (
+            <motion.div
+                key="reservation-modal"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+            >
                 {/* Backdrop */}
                 <motion.div
                     initial={{ opacity: 0 }}
@@ -66,7 +71,7 @@ const ReservationModal = ({ isOpen, onClose }) => {
                             const message = e.target.consulta.value;
                             const text = `${message}\n\nMis datos de contacto:\nEmail: ${email}\nTeléfono: ${phone}`;
                             const url = `https://wa.me/5493412517677?text=${encodeURIComponent(text)}`;
-                            window.open(url, '_blank');
+                            window.open(url, '_blank', 'noopener,noreferrer');
                             onClose(); 
                         }}>
                             <div>
@@ -113,7 +118,8 @@ const ReservationModal = ({ isOpen, onClose }) => {
                         </form>
                     </div>
                 </motion.div>
-            </div>
+            </motion.div>
+            )}
         </AnimatePresence>
     );
 };

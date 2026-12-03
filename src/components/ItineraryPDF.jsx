@@ -1,5 +1,5 @@
 import React from 'react';
-import { Document, Page, Text, View, StyleSheet, Image, Font } from '@react-pdf/renderer';
+import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer';
 import logoImg from '../assets/logo-navbar.jpg';
 
 // Registrar fuente base si fuera necesario o usar fuentes por defecto del sistema
@@ -117,7 +117,7 @@ const ItineraryPDF = ({ pkg }) => {
         </View>
 
         {/* Cuerpo del Itinerario fluyendo naturalmente */}
-        <Text style={styles.sectionTitle}>✈️ ITINERARIO OFICIAL DEL VIAJE</Text>
+        <Text style={styles.sectionTitle}>ITINERARIO OFICIAL DEL VIAJE</Text>
         
         {pkg.itineraryText ? (() => {
           // Limpieza de texto para unir líneas cortadas por copy-paste
@@ -140,7 +140,7 @@ const ItineraryPDF = ({ pkg }) => {
         {/* Pie de Página (Mismo en todas) */}
         <View style={styles.footer} fixed>
           <Text style={styles.footerText}>
-            Documento generado por Stechi Viajes. Los servicios e itinerarios descritos están sujetos a disponibilidad comercial y variaciones climáticas u operativas. Por cualquier consulta contáctese con su asesor de confianza.
+            Documento generado por Stechi Tours. Los servicios e itinerarios descritos están sujetos a disponibilidad comercial y variaciones climáticas u operativas. Por cualquier consulta contáctese con su asesor de confianza.
           </Text>
           <Text style={styles.pageNumber} render={({ pageNumber, totalPages }) => (
             `Página ${pageNumber} de ${totalPages}`

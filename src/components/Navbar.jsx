@@ -18,11 +18,18 @@ const Navbar = ({ onOpenModal }) => {
     }, []);
 
     useEffect(() => {
+        let timeoutId;
         if (location.hash) {
-            const element = document.querySelector(location.hash);
+            let targetId = '';
+            try {
+                targetId = decodeURIComponent(location.hash.replace(/^#/, ''));
+            } catch {
+                targetId = location.hash.replace(/^#/, '');
+            }
+            const element = targetId ? document.getElementById(targetId) : null;
             if (element) {
                 // Pequeño timeout para dar tiempo a que la página Home renderice si viene de Otra pagina
-                setTimeout(() => {
+                timeoutId = setTimeout(() => {
                     element.scrollIntoView({ behavior: 'smooth' });
                 }, 100);
             }
@@ -31,6 +38,10 @@ const Navbar = ({ onOpenModal }) => {
         } else {
             window.scrollTo({ top: 0, behavior: 'auto' });
         }
+
+        return () => {
+            if (timeoutId) clearTimeout(timeoutId);
+        };
     }, [location]);
 
     const navLinks = [

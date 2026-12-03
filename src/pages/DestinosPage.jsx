@@ -1,13 +1,18 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Search, MapPin, Calendar, Users, Filter, Plane, X, Hotel, Coffee, Map, Umbrella, Mountain, Camera, Sun, Snowflake, Bus, Ship, Utensils } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
-import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
 
 import { useTrips } from '../hooks/useTrips';
+import {
+    isConsultPrice,
+    getDisplayPrice,
+    hasDiscountOffer,
+    parseSafeDate,
+    formatTripDates
+} from '../utils/tripFormatters';
 
 const iconMap = {
     Plane: <Plane size={14} />,
@@ -27,49 +32,57 @@ const iconMap = {
 
 const DestinosPage = () => {
     const [searchParams, setSearchParams] = useSearchParams();
-    const { trips: allDestinations, isLoading } = useTrips();
+    const { trips: allDestinations, isLoading, error, retry } = useTrips();
 
-    // State for filters
-    const [selectedContinent, setSelectedContinent] = useState('');
-    const [selectedCountry, setSelectedCountry] = useState('');
-    const [selectedType, setSelectedType] = useState('');
-    const [selectedPassengers, setSelectedPassengers] = useState('');
-    const [dateRange, setDateRange] = useState([null, null]);
-    const [filterStartDate, filterEndDate] = dateRange;
+    // URL searchParams as single source of truth for filters
+    const selectedContinent = searchParams.get('continent') || 'Todos';
+    const selectedCountry = searchParams.get('country') || 'Todos';
+    const selectedType = searchParams.get('type') || 'Todos';
+    const selectedPassengers = searchParams.get('passengers') || 'Cualquiera';
+    const startParam = searchParams.get('start');
+    const endParam = searchParams.get('end');
+    const filterStartDate = useMemo(() => parseSafeDate(startParam), [startParam]);
+    const filterEndDate = useMemo(() => parseSafeDate(endParam), [endParam]);
 
-    // Sync URL params to State
-    useEffect(() => {
-        const countryParam = searchParams.get('country');
-        const typeParam = searchParams.get('type');
-        const startParam = searchParams.get('start');
-        const endParam = searchParams.get('end');
-        const passengersParam = searchParams.get('passengers');
-
-        if (countryParam) setSelectedCountry(countryParam);
-        if (typeParam) setSelectedType(typeParam);
-        if (passengersParam) setSelectedPassengers(passengersParam);
-        
-        if (startParam || endParam) {
-            setDateRange([
-                startParam ? new Date(startParam) : null,
-                endParam ? new Date(endParam) : null
-            ]);
+    const updateFilterParam = (key, value, defaultValue) => {
+        const next = new URLSearchParams(searchParams);
+        if (!value || value === defaultValue) {
+            next.delete(key);
+        } else {
+            next.set(key, value);
         }
-    }, [searchParams]);
+        setSearchParams(next, { replace: true });
+    };
+
+    const handleDateRangeChange = (update) => {
+        const [start, end] = update || [null, null];
+        const next = new URLSearchParams(searchParams);
+        if (start) next.set('start', start.toISOString());
+        else next.delete('start');
+        if (end) next.set('end', end.toISOString());
+        else next.delete('end');
+        setSearchParams(next, { replace: true });
+    };
 
     // Extract dynamic filter options
-    const continents = useMemo(() => ['Todos', ...new Set(allDestinations.map(d => d.continent))], [allDestinations]);
+    const continents = useMemo(
+        () => ['Todos', ...new Set(allDestinations.map((d) => d.continent).filter(Boolean))],
+        [allDestinations]
+    );
 
     // Countries react to the selected continent
     const availableCountries = useMemo(() => {
         let filtered = allDestinations;
         if (selectedContinent && selectedContinent !== 'Todos') {
-            filtered = filtered.filter(d => d.continent === selectedContinent);
+            filtered = filtered.filter((d) => d.continent === selectedContinent);
         }
-        return ['Todos', ...new Set(filtered.map(d => d.country))];
+        return ['Todos', ...new Set(filtered.map((d) => d.country).filter(Boolean))];
     }, [selectedContinent, allDestinations]);
 
-    const types = useMemo(() => ['Todos', ...new Set(allDestinations.map(d => d.type))], [allDestinations]);
+    const types = useMemo(
+        () => ['Todos', ...new Set(allDestinations.map((d) => d.type).filter(Boolean))],
+        [allDestinations]
+    );
 
     // Filter the trips based on selected filters
     const filteredTrips = useMemo(() => {
@@ -82,36 +95,36 @@ const DestinosPage = () => {
             
             let matchDate = true;
             if (filterStartDate) {
-                if (!trip.startDate || !trip.endDate) {
+                const tripStart = parseSafeDate(trip.startDate);
+                const tripEnd = parseSafeDate(trip.endDate);
+                if (!tripStart || !tripEnd) {
                     matchDate = true; // Flexible viajes always match
-                } else {
-                    const tripStart = new Date(trip.startDate);
-                    const tripEnd = new Date(trip.endDate);
-                    if (filterStartDate && !filterEndDate) {
-                        matchDate = tripEnd >= filterStartDate;
-                    } else if (filterStartDate && filterEndDate) {
-                        matchDate = tripStart <= filterEndDate && tripEnd >= filterStartDate;
-                    }
+                } else if (filterStartDate && !filterEndDate) {
+                    matchDate = tripEnd >= filterStartDate;
+                } else if (filterStartDate && filterEndDate) {
+                    matchDate = tripStart <= filterEndDate && tripEnd >= filterStartDate;
                 }
             }
 
             return matchContinent && matchCountry && matchType && matchPassengers && matchDate;
         });
-    }, [selectedContinent, selectedCountry, selectedType, selectedPassengers, dateRange, allDestinations]);
+    }, [selectedContinent, selectedCountry, selectedType, selectedPassengers, filterStartDate, filterEndDate, allDestinations]);
 
     // Reset dependent filters if parent filter changes
     const handleContinentChange = (e) => {
-        setSelectedContinent(e.target.value);
-        setSelectedCountry('Todos'); // Reset country when continent changes
+        const next = new URLSearchParams(searchParams);
+        const val = e.target.value;
+        if (!val || val === 'Todos') {
+            next.delete('continent');
+        } else {
+            next.set('continent', val);
+        }
+        next.delete('country'); // Reset country when continent changes
+        setSearchParams(next, { replace: true });
     };
 
     const clearFilters = () => {
-        setSelectedContinent('Todos');
-        setSelectedCountry('Todos');
-        setSelectedType('Todos');
-        setSelectedPassengers('Cualquiera');
-        setDateRange([null, null]);
-        setSearchParams({}); // Clear URL params too
+        setSearchParams({}, { replace: true });
     };
 
     const activeFiltersCount = [
@@ -121,13 +134,6 @@ const DestinosPage = () => {
         selectedPassengers && selectedPassengers !== 'Cualquiera',
         filterStartDate !== null
     ].filter(Boolean).length;
-
-    const formatTripDates = (startIso, endIso) => {
-        if (!startIso || !endIso) return 'Fechas Flexibles';
-        const start = new Date(startIso);
-        const end = new Date(endIso);
-        return `${format(start, 'dd MMM', { locale: es })} - ${format(end, 'dd MMM', { locale: es })}`;
-    };
 
     return (
         <div className="min-h-screen bg-gray-50 pt-20 pb-20">
@@ -201,9 +207,20 @@ const DestinosPage = () => {
                              <div className="animate-spin rounded-full h-8 w-8 border-2 border-secondary border-t-transparent mb-2"></div>
                              <p className="text-gray-500">Cargando destinos...</p>
                         </div>
+                    ) : error ? (
+                        <div className="py-10 text-center">
+                            <p className="text-red-600 font-sans font-semibold mb-4">No pudimos cargar los destinos por un problema de conexión.</p>
+                            <button
+                                type="button"
+                                onClick={retry}
+                                className="bg-secondary hover:bg-blue-600 text-white font-bold py-2.5 px-6 rounded-full transition-colors cursor-pointer"
+                            >
+                                Reintentar
+                            </button>
+                        </div>
                     ) : allDestinations.length === 0 ? (
                         <div className="py-10 text-center">
-                            <p className="text-gray-500 font-sans font-semibold">Cargando catálogo... si demoramos, revisa el modo Administrador.</p>
+                            <p className="text-gray-500 font-sans font-semibold">Actualmente no hay destinos publicados. ¡Vuelve pronto!</p>
                         </div>
                     ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
@@ -225,7 +242,7 @@ const DestinosPage = () => {
                             <label className="text-[0.65rem] font-bold text-gray-500 uppercase tracking-wider mb-2">País</label>
                             <select
                                 value={selectedCountry}
-                                onChange={(e) => setSelectedCountry(e.target.value)}
+                                onChange={(e) => updateFilterParam('country', e.target.value, 'Todos')}
                                 className="bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-primary font-sans font-semibold focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary transition-all cursor-pointer"
                             >
                                 {availableCountries.map(c => <option key={c} value={c}>{c}</option>)}
@@ -237,7 +254,7 @@ const DestinosPage = () => {
                             <label className="text-[0.65rem] font-bold text-gray-500 uppercase tracking-wider mb-2">Tipo de Viaje</label>
                             <select
                                 value={selectedType}
-                                onChange={(e) => setSelectedType(e.target.value)}
+                                onChange={(e) => updateFilterParam('type', e.target.value, 'Todos')}
                                 className="bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-primary font-sans font-semibold focus:outline-none focus:ring-2 focus:ring-secondary/50 focus:border-secondary transition-all cursor-pointer"
                             >
                                 {types.map(t => <option key={t} value={t}>{t}</option>)}
@@ -253,7 +270,7 @@ const DestinosPage = () => {
                                     selectsRange={true}
                                     startDate={filterStartDate}
                                     endDate={filterEndDate}
-                                    onChange={(update) => setDateRange(update)}
+                                    onChange={handleDateRangeChange}
                                     isClearable={true}
                                     dateFormat="dd/MM/yyyy"
                                     placeholderText="Ida y Vuelta"
@@ -270,7 +287,7 @@ const DestinosPage = () => {
                                 <Users size={18} className="text-secondary" />
                                 <select 
                                     value={selectedPassengers}
-                                    onChange={(e) => setSelectedPassengers(e.target.value)}
+                                    onChange={(e) => updateFilterParam('passengers', e.target.value, 'Cualquiera')}
                                     className="bg-transparent border-none outline-none text-primary font-sans font-semibold w-full cursor-pointer"
                                 >
                                     <option value="Cualquiera">Cualquiera</option>
@@ -298,7 +315,7 @@ const DestinosPage = () => {
                 {filteredTrips.length > 0 ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
                         <AnimatePresence>
-                            {filteredTrips.map((pkg, index) => (
+                            {filteredTrips.map((pkg) => (
                                 <motion.div
                                     layout
                                     initial={{ opacity: 0, scale: 0.9 }}
@@ -361,12 +378,14 @@ const DestinosPage = () => {
 
                                         <div className="flex items-end justify-between mt-auto">
                                             <div>
-                                                {pkg.price && !pkg.price.toLowerCase().includes('consultar') && (
+                                                {!isConsultPrice(pkg) && (
                                                     <span className="text-xs text-gray-400 block font-semibold uppercase tracking-wider">Desde</span>
                                                 )}
                                                 <div className="flex items-center gap-2">
-                                                    <span className={`font-bold text-primary font-sans ${pkg.price && pkg.price.toLowerCase().includes('consultar') ? 'text-lg max-w-[120px] leading-tight' : 'text-2xl'}`}>{pkg.price}</span>
-                                                    {pkg.originalPrice && (!pkg.price || !pkg.price.toLowerCase().includes('consultar')) && (
+                                                    <span className={`font-bold text-primary font-sans ${isConsultPrice(pkg) ? 'text-lg max-w-[140px] leading-tight' : 'text-2xl'}`}>
+                                                        {getDisplayPrice(pkg)}
+                                                    </span>
+                                                    {hasDiscountOffer(pkg) && (
                                                         <span className="text-sm text-gray-400 line-through font-medium">{pkg.originalPrice}</span>
                                                     )}
                                                 </div>
@@ -380,27 +399,24 @@ const DestinosPage = () => {
                             ))}
                         </AnimatePresence>
                     </div>
-                ) : (
+                ) : !isLoading && !error && allDestinations.length === 0 ? (
+                    <div className="text-center py-20 bg-white rounded-3xl shadow-sm border border-gray-100">
+                        <Plane size={64} className="mx-auto text-gray-200 mb-6 opacity-70" />
+                        <h2 className="text-3xl font-serif text-primary font-bold mb-4">Aún no hay destinos disponibles</h2>
+                        <p className="text-gray-500 max-w-lg mx-auto font-sans">
+                            La agencia está preparando nuevos e increíbles paquetes para ti. ¡Vuelve pronto a revisar las novedades!
+                        </p>
+                    </div>
+                ) : !isLoading && !error ? (
                     <div className="bg-white p-20 rounded-3xl shadow-sm border border-gray-100 text-center">
                         <MapPin size={48} className="mx-auto text-gray-300 mb-4" />
                         <h3 className="text-2xl font-serif text-primary font-bold mb-2">No encontramos viajes</h3>
                         <p className="text-gray-500 font-sans">Prueba eliminando algunos filtros para ver más opciones.</p>
-                        <button onClick={clearFilters} className="mt-6 bg-secondary hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-full shadow-md transition-all">
+                        <button onClick={clearFilters} className="mt-6 bg-secondary hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-full shadow-md transition-all cursor-pointer">
                             Mostrar Todos los Destinos
                         </button>
                     </div>
-                )}
-
-                {/* Empty State when there are no trips AT ALL in the DB */}
-                {!isLoading && allDestinations.length === 0 && (
-                    <div className="text-center py-20">
-                        <Plane size={64} className="mx-auto text-gray-200 mb-6 group-hover:-translate-y-2 transition-transform opacity-50" />
-                        <h2 className="text-3xl font-serif text-primary font-bold mb-4">Aún no hay destinos disponibles</h2>
-                        <p className="text-gray-500 max-w-lg mx-auto mb-8 font-sans">
-                            La agencia está preparando nuevos e increíbles paquetes para ti. ¡Vuelve pronto a revisar las novedades!
-                        </p>
-                    </div>
-                )}
+                ) : null}
 
             </div>
         </div>

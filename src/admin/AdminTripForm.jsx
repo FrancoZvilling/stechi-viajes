@@ -1,17 +1,64 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { auth, db, storage } from '../firebase';
-import { onAuthStateChanged } from 'firebase/auth';
 import { collection, addDoc, doc, updateDoc, getDoc, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { ArrowLeft, UploadCloud, Save, Loader2, Image as ImageIcon, FileText } from 'lucide-react';
-import { motion } from 'framer-motion';
+import {
+    ArrowLeft,
+    Save,
+    Loader2,
+    Image as ImageIcon,
+    Plane,
+    Hotel,
+    Coffee,
+    Map,
+    Camera,
+    Sun,
+    Snowflake,
+    Bus,
+    Ship,
+    Utensils,
+    Users
+} from 'lucide-react';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import { useTrips } from '../hooks/useTrips';
+import { isAdminUser } from '../utils/adminAuth';
+import { parseSafeDate } from '../utils/tripFormatters';
+import { deleteStorageFileSafe } from '../utils/storageHelpers';
 
-// Icon library for tags
-import * as LucideIcons from 'lucide-react';
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
+const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+const validateImageFile = (file) => {
+    if (!file) return { valid: false, error: 'No se seleccionó ningún archivo.' };
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+        return { valid: false, error: 'Formato no permitido. Usa únicamente JPG, PNG, WebP o AVIF.' };
+    }
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+        return { valid: false, error: 'La imagen supera el límite máximo de 5 MB.' };
+    }
+    return { valid: true };
+};
+
+const sanitizeFileName = (name = 'imagen.jpg') => {
+    const baseName = name.split(/[/\\]/).pop() || 'imagen.jpg';
+    return baseName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+};
+
+const TAG_ICON_MAP = {
+    Plane,
+    Hotel,
+    Coffee,
+    Map,
+    Camera,
+    Sun,
+    Snowflake,
+    Bus,
+    Ship,
+    Utensils,
+    Users
+};
 
 const availableIcons = [
     { name: 'Plane', label: 'Avión' },
@@ -32,7 +79,6 @@ const AdminTripForm = () => {
     const navigate = useNavigate();
     const isEditing = !!id;
 
-    const [user, setUser] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
 
@@ -64,6 +110,17 @@ const AdminTripForm = () => {
     const [imagePreview, setImagePreview] = useState('');
     const [categoryFile, setCategoryFile] = useState(null);
     const [categoryPreview, setCategoryPreview] = useState('');
+    const originalImageUrlRef = useRef('');
+    const imageBlobUrlRef = useRef(null);
+    const categoryBlobUrlRef = useRef(null);
+
+    // Revoke local blob URLs on unmount to avoid memory leaks
+    useEffect(() => {
+        return () => {
+            if (imageBlobUrlRef.current) URL.revokeObjectURL(imageBlobUrlRef.current);
+            if (categoryBlobUrlRef.current) URL.revokeObjectURL(categoryBlobUrlRef.current);
+        };
+    }, []);
 
     // Current Tag State
     const [currentTagIcon, setCurrentTagIcon] = useState('Plane');
@@ -96,14 +153,6 @@ const AdminTripForm = () => {
     }, [trips]);
 
     useEffect(() => {
-        const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
-            if (!currentUser) navigate('/admin');
-            else setUser(currentUser);
-        });
-        return () => unsubscribe();
-    }, [navigate]);
-
-    useEffect(() => {
         if (isEditing) {
             const fetchTrip = async () => {
                 setIsLoading(true);
@@ -124,8 +173,8 @@ const AdminTripForm = () => {
                             originalPrice: data.originalPrice || '',
                             consultPrice: data.consultPrice || false,
                             passengers: data.passengers || '',
-                            startDate: data.startDate ? new Date(data.startDate) : null,
-                            endDate: data.endDate ? new Date(data.endDate) : null,
+                            startDate: parseSafeDate(data.startDate),
+                            endDate: parseSafeDate(data.endDate),
                             rating: data.rating || '5.0',
                             isFeatured: data.isFeatured || false,
                             isHero: data.isHero || false,
@@ -135,6 +184,7 @@ const AdminTripForm = () => {
                             imageUrl: data.imageUrl || ''
                         });
                         if (data.imageUrl) {
+                            originalImageUrlRef.current = data.imageUrl;
                             setImagePreview(data.imageUrl);
                         }
                         if (data.categoryImageUrl) {
@@ -168,19 +218,58 @@ const AdminTripForm = () => {
         
         const existingType = uniqueTypes.find(t => t.name.toLowerCase() === val.toLowerCase());
         if (existingType && existingType.image) {
+            if (categoryBlobUrlRef.current) {
+                URL.revokeObjectURL(categoryBlobUrlRef.current);
+                categoryBlobUrlRef.current = null;
+            }
+            setCategoryFile(null);
             setFormData(prev => ({ ...prev, categoryImageUrl: existingType.image }));
             setCategoryPreview(existingType.image);
         } else if (!isEditing || (isEditing && formData.type !== val)) {
+            if (categoryBlobUrlRef.current) {
+                URL.revokeObjectURL(categoryBlobUrlRef.current);
+                categoryBlobUrlRef.current = null;
+            }
+            setCategoryFile(null);
             setFormData(prev => ({ ...prev, categoryImageUrl: '' }));
             setCategoryPreview('');
         }
     };
 
     const handleImageChange = (e) => {
-        if (e.target.files[0]) {
-            setImageFile(e.target.files[0]);
-            setImagePreview(URL.createObjectURL(e.target.files[0]));
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const validation = validateImageFile(file);
+        if (!validation.valid) {
+            alert(validation.error);
+            e.target.value = '';
+            return;
         }
+        if (imageBlobUrlRef.current) {
+            URL.revokeObjectURL(imageBlobUrlRef.current);
+        }
+        const previewUrl = URL.createObjectURL(file);
+        imageBlobUrlRef.current = previewUrl;
+        setImageFile(file);
+        setImagePreview(previewUrl);
+    };
+
+    const handleCategoryImageChange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const validation = validateImageFile(file);
+        if (!validation.valid) {
+            alert(validation.error);
+            e.target.value = '';
+            return;
+        }
+        if (categoryBlobUrlRef.current) {
+            URL.revokeObjectURL(categoryBlobUrlRef.current);
+        }
+        const previewUrl = URL.createObjectURL(file);
+        categoryBlobUrlRef.current = previewUrl;
+        setCategoryFile(file);
+        setCategoryPreview(previewUrl);
     };
 
     const addTag = () => {
@@ -226,6 +315,58 @@ const AdminTripForm = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (!isAdminUser(auth.currentUser)) {
+            alert('Sesión no autorizada. Por favor, inicia sesión nuevamente.');
+            navigate('/admin', { replace: true });
+            return;
+        }
+
+        const trimmedTitle = formData.title.trim();
+        const trimmedShortDesc = formData.shortDescription.trim();
+        const trimmedLongDesc = formData.longDescription.trim();
+        const trimmedContinent = formData.continent.trim();
+        const trimmedCountry = formData.country.trim();
+        const trimmedType = formData.type.trim();
+        const cleanedIncludes = Array.isArray(formData.includes)
+            ? formData.includes.map((i) => (typeof i === 'string' ? i.trim() : '')).filter(Boolean)
+            : [];
+
+        if (!trimmedTitle || !trimmedShortDesc || !trimmedLongDesc || !trimmedContinent || !trimmedCountry || !trimmedType) {
+            alert('Por favor completa todos los campos obligatorios marcados con *.');
+            return;
+        }
+
+        if (cleanedIncludes.length === 0) {
+            alert('Debe haber al menos 1 elemento incluido en el viaje.');
+            return;
+        }
+
+        if (!isEditing && !imageFile && !formData.imageUrl) {
+            alert('Debes subir una foto principal para crear el viaje.');
+            return;
+        }
+
+        if (formData.startDate && formData.endDate && formData.endDate < formData.startDate) {
+            alert('La fecha de fin no puede ser anterior a la fecha de inicio.');
+            return;
+        }
+
+        if (imageFile) {
+            const imgCheck = validateImageFile(imageFile);
+            if (!imgCheck.valid) {
+                alert(imgCheck.error);
+                return;
+            }
+        }
+
+        if (categoryFile) {
+            const catCheck = validateImageFile(categoryFile);
+            if (!catCheck.valid) {
+                alert(catCheck.error);
+                return;
+            }
+        }
+
         setIsSaving(true);
         
         try {
@@ -234,21 +375,31 @@ const AdminTripForm = () => {
 
             // Upload Image
             if (imageFile) {
-                const imageRef = ref(storage, `trips/images/${Date.now()}_${imageFile.name}`);
-                await uploadBytes(imageRef, imageFile);
+                const safeImageName = sanitizeFileName(imageFile.name);
+                const imageRef = ref(storage, `trips/images/${Date.now()}_${safeImageName}`);
+                await uploadBytes(imageRef, imageFile, { contentType: imageFile.type });
                 imageUrl = await getDownloadURL(imageRef);
             }
 
             // Upload Category Image
             if (categoryFile) {
-                const catRef = ref(storage, `trips/categories/${Date.now()}_${categoryFile.name}`);
-                await uploadBytes(catRef, categoryFile);
+                const safeCatName = sanitizeFileName(categoryFile.name);
+                const catRef = ref(storage, `trips/categories/${Date.now()}_${safeCatName}`);
+                await uploadBytes(catRef, categoryFile, { contentType: categoryFile.type });
                 categoryImageUrl = await getDownloadURL(catRef);
             }
 
             const tripData = {
                 ...formData,
-                includes: formData.includes ? formData.includes.filter(i => typeof i === 'string' && i.trim() !== '') : [],
+                title: trimmedTitle,
+                shortDescription: trimmedShortDesc,
+                longDescription: trimmedLongDesc,
+                continent: trimmedContinent,
+                country: trimmedCountry,
+                type: trimmedType,
+                price: formData.consultPrice ? '' : formData.price.trim(),
+                originalPrice: formData.consultPrice ? '' : (formData.originalPrice || '').trim(),
+                includes: cleanedIncludes,
                 startDate: formData.startDate ? formData.startDate.toISOString() : null,
                 endDate: formData.endDate ? formData.endDate.toISOString() : null,
                 imageUrl,
@@ -259,6 +410,10 @@ const AdminTripForm = () => {
             if (isEditing) {
                 const docRef = doc(db, 'trips', id);
                 await updateDoc(docRef, tripData);
+                // Limpiar imagen anterior de Storage si fue reemplazada por una nueva
+                if (imageFile && originalImageUrlRef.current && originalImageUrlRef.current !== imageUrl) {
+                    await deleteStorageFileSafe(originalImageUrlRef.current);
+                }
             } else {
                 tripData.createdAt = serverTimestamp();
                 await addDoc(collection(db, 'trips'), tripData);
@@ -301,16 +456,17 @@ const AdminTripForm = () => {
                         </div>
                     </div>
                     <button 
-                        onClick={handleSubmit} 
+                        type="submit"
+                        form="trip-form"
                         disabled={isSaving}
-                        className="bg-secondary hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-xl shadow-md flex items-center gap-2 transition-all disabled:opacity-50"
+                        className="bg-secondary hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-xl shadow-md flex items-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
                     >
                         {isSaving ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}
                         {isSaving ? 'Guardando...' : 'Guardar Viaje'}
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <form id="trip-form" onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     
                     {/* Left Column (Main Form) */}
                     <div className="lg:col-span-2 space-y-8">
@@ -458,7 +614,7 @@ const AdminTripForm = () => {
                             <div className="mb-4 bg-gray-50 border border-gray-200 p-3 rounded-xl flex flex-wrap gap-2 items-center">
                                 <span className="text-xs font-bold text-gray-400 uppercase mr-2 block w-full mb-1">Elige un icono:</span>
                                 {availableIcons.map(icon => {
-                                    const IconComp = LucideIcons[icon.name];
+                                    const IconComp = TAG_ICON_MAP[icon.name];
                                     return (
                                         <button
                                             key={icon.name}
@@ -475,7 +631,7 @@ const AdminTripForm = () => {
 
                             <div className="flex gap-4 mb-6">
                                 <div className="flex items-center justify-center bg-gray-50 border border-gray-200 w-12 rounded-xl text-secondary">
-                                    {React.createElement(LucideIcons[currentTagIcon] || LucideIcons.Plane, { size: 24 })}
+                                    {React.createElement(TAG_ICON_MAP[currentTagIcon] || Plane, { size: 24 })}
                                 </div>
                                 <input 
                                     type="text" 
@@ -483,14 +639,14 @@ const AdminTripForm = () => {
                                     onChange={(e) => setCurrentTagText(e.target.value)} 
                                     className="flex-1 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 text-primary focus:outline-none focus:border-secondary" 
                                     placeholder="Texto etiqueta (Ej: Vuelo Directo, Salida Grupal)"
-                                    onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), addTag())}
+                                    onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addTag())}
                                 />
                                 <button type="button" onClick={addTag} className="bg-primary hover:bg-secondary text-white font-bold px-6 rounded-xl transition-colors">Añadir</button>
                             </div>
 
                             <div className="flex flex-wrap gap-2">
                                 {formData.tags.map((tag, idx) => {
-                                    const IconComponent = LucideIcons[tag.iconName];
+                                    const IconComponent = TAG_ICON_MAP[tag.iconName];
                                     return (
                                         <div key={idx} className="bg-blue-50 border border-blue-100 text-secondary text-sm font-bold px-3 py-1.5 rounded-lg flex items-center gap-2">
                                             {IconComponent && <IconComponent size={14} />}
@@ -539,7 +695,7 @@ const AdminTripForm = () => {
                             <h3 className="text-xl font-serif font-bold text-primary mb-6 border-b pb-4">Foto Principal</h3>
                             
                             <div className="relative border-2 border-dashed border-gray-300 rounded-2xl overflow-hidden hover:border-secondary hover:bg-blue-50 transition-all group">
-                                <input type="file" required={!isEditing && !formData.imageUrl} accept="image/*" onChange={handleImageChange} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+                                <input type="file" required={!isEditing && !formData.imageUrl} accept="image/jpeg,image/png,image/webp,image/avif" onChange={handleImageChange} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
                                 
                                 {imagePreview ? (
                                     <img src={imagePreview} alt="Preview" className="w-full h-48 object-cover" />
@@ -559,12 +715,7 @@ const AdminTripForm = () => {
                             <p className="text-xs text-gray-400 mb-4">Se usará en la sección "Descubre por Categoría". Si elegiste un Tipo existente, esta foto ya se auto-completó.</p>
 
                             <div className="relative border-2 border-dashed border-gray-300 rounded-2xl overflow-hidden hover:border-secondary hover:bg-blue-50 transition-all group">
-                                <input type="file" accept="image/*" onChange={(e) => {
-                                    if(e.target.files[0]) {
-                                        setCategoryFile(e.target.files[0]);
-                                        setCategoryPreview(URL.createObjectURL(e.target.files[0]));
-                                    }
-                                }} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
+                                <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" onChange={handleCategoryImageChange} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" />
                                 
                                 {categoryPreview ? (
                                     <img src={categoryPreview} alt="Preview Categoría" className="w-full h-32 object-cover" />

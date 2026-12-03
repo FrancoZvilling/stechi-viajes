@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Search, MapPin, Calendar, Users, ChevronLeft, ChevronRight, Image as ImageIcon } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useTrips } from '../hooks/useTrips';
+import { hasDiscountOffer } from '../utils/tripFormatters';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 
@@ -28,19 +29,22 @@ const HeroSection = () => {
             image: pkg.image || 'https://images.unsplash.com/photo-1518684079-3c830dcef090?q=80&w=1974&auto=format&fit=crop',
             title: pkg.title,
             subtitle: pkg.shortDescription || pkg.description,
-            discount: pkg.originalPrice ? 'OFERTA ESPECIAL' : 'DESTACADO'
+            discount: hasDiscountOffer(pkg) ? 'OFERTA ESPECIAL' : 'DESTACADO'
         }));
 
+    const safeSlideIndex = slides.length > 0 ? ((currentSlide % slides.length) + slides.length) % slides.length : 0;
+    const activeSlide = slides.length > 0 ? slides[safeSlideIndex] : null;
+
     useEffect(() => {
-        if (slides.length === 0) return;
+        if (slides.length <= 1) return;
         const timer = setInterval(() => {
             setCurrentSlide((prev) => (prev + 1) % slides.length);
         }, 5000);
         return () => clearInterval(timer);
-    }, [currentSlide, slides.length]);
+    }, [slides.length]);
 
-    const nextSlide = () => { if (slides.length > 0) setCurrentSlide((prev) => (prev + 1) % slides.length) };
-    const prevSlide = () => { if (slides.length > 0) setCurrentSlide((prev) => (prev === 0 ? slides.length - 1 : prev - 1)) };
+    const nextSlide = () => { if (slides.length > 0) setCurrentSlide((prev) => (prev + 1) % slides.length); };
+    const prevSlide = () => { if (slides.length > 0) setCurrentSlide((prev) => ((prev % slides.length) - 1 + slides.length) % slides.length); };
 
     const handleSearch = (e) => {
         e.preventDefault();
@@ -70,9 +74,9 @@ const HeroSection = () => {
                            <h2 className="font-serif text-2xl md:text-3xl font-bold tracking-wide animate-pulse">Cargando destinos destacados...</h2>
                            <p className="font-sans text-sm text-white/60 mt-2">Preparando tu próxima aventura</p>
                         </motion.div>
-                    ) : slides.length > 0 ? (
+                    ) : activeSlide ? (
                         <motion.div
-                            key={currentSlide}
+                            key={activeSlide.id || safeSlideIndex}
                             initial={{ opacity: 0, scale: 1.05 }}
                             animate={{ opacity: 1, scale: 1 }}
                             exit={{ opacity: 0 }}
@@ -82,8 +86,8 @@ const HeroSection = () => {
                             {/* Gradients to ensure text is readable */}
                             <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/40 to-transparent z-10"></div>
                             <img
-                                src={slides[currentSlide].image}
-                                alt={slides[currentSlide].title}
+                                src={activeSlide.image}
+                                alt={activeSlide.title}
                                 className="w-full h-full object-cover"
                             />
 
@@ -97,7 +101,7 @@ const HeroSection = () => {
                                             transition={{ delay: 0.3 }}
                                             className="inline-block px-5 py-1.5 bg-secondary text-white font-sans font-bold text-sm md:text-base rounded-full mb-6 shadow-[0_4px_14px_0_rgba(0,0,0,0.39)] uppercase tracking-[0.2em]"
                                         >
-                                            {slides[currentSlide].discount}
+                                            {activeSlide.discount}
                                         </motion.span>
                                         <motion.h1
                                             initial={{ opacity: 0, y: 20 }}
@@ -105,7 +109,7 @@ const HeroSection = () => {
                                             transition={{ delay: 0.5 }}
                                             className="text-5xl md:text-7xl lg:text-8xl font-serif font-bold text-white mb-6 leading-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]"
                                         >
-                                            {slides[currentSlide].title}
+                                            {activeSlide.title}
                                         </motion.h1>
                                         <motion.p
                                             initial={{ opacity: 0, y: 20 }}
@@ -113,7 +117,7 @@ const HeroSection = () => {
                                             transition={{ delay: 0.7 }}
                                             className="text-xl md:text-2xl text-white/95 font-sans mb-10 max-w-xl drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] font-medium line-clamp-2 md:line-clamp-none"
                                         >
-                                            {slides[currentSlide].subtitle}
+                                            {activeSlide.subtitle}
                                         </motion.p>
                                         {/* Botón y Controles Móviles integrados */}
                                         <div className="flex items-center gap-4">
@@ -127,7 +131,7 @@ const HeroSection = () => {
                                                 transition={{ delay: 0.9 }}
                                             >
                                                 <Link 
-                                                    to={`/paquete/${slides[currentSlide].id}`}
+                                                    to={`/paquete/${activeSlide.id}`}
                                                     className="bg-white/20 hover:bg-white text-white hover:text-primary backdrop-blur-md border border-white/40 font-sans font-bold py-3 px-8 rounded-full transition-all duration-300 shadow-lg flex items-center gap-2 group w-max"
                                                 >
                                                     Ver Viaje
@@ -170,7 +174,7 @@ const HeroSection = () => {
                         <button
                             key={i}
                             onClick={() => setCurrentSlide(i)}
-                            className={`h-2 rounded-full transition-all ${currentSlide === i ? 'w-10 bg-secondary' : 'w-3 bg-white/50'}`}
+                            className={`h-2 rounded-full transition-all ${safeSlideIndex === i ? 'w-10 bg-secondary' : 'w-3 bg-white/50'}`}
                         />
                     ))}
                 </div>

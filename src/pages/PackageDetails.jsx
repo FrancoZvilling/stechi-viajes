@@ -1,12 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { MapPin, Calendar, Users, ArrowLeft, Download, Check, Star, Info, FileText, File, Plane, Hotel, Coffee, Map, Umbrella, Mountain, Camera, Sun, Snowflake, Bus, Ship, Utensils } from 'lucide-react';
+import { MapPin, Calendar, Users, ArrowLeft, Download, Check, Star, Info, Plane, Hotel, Coffee, Map, Umbrella, Mountain, Camera, Sun, Snowflake, Bus, Ship, Utensils } from 'lucide-react';
 import { useTrips } from '../hooks/useTrips';
 import { PDFDownloadLink } from '@react-pdf/renderer';
 import ItineraryPDF from '../components/ItineraryPDF';
-import { format } from 'date-fns';
-import { es } from 'date-fns/locale';
+import {
+    isConsultPrice,
+    getDisplayPrice,
+    hasDiscountOffer,
+    buildReserveWhatsAppUrl,
+    buildConsultWhatsAppUrl,
+    formatTripDates,
+    sanitizePdfFileName
+} from '../utils/tripFormatters';
 
 const iconMap = {
     Plane: <Plane size={14} />,
@@ -28,17 +35,12 @@ const PackageDetails = () => {
     const { id } = useParams();
     const navigate = useNavigate();
     const { trips, isLoading } = useTrips();
-    const [pkg, setPkg] = useState(null);
+
+    const pkg = useMemo(() => trips.find((p) => p.id === id) || null, [trips, id]);
 
     useEffect(() => {
         window.scrollTo(0, 0);
-        if (trips.length > 0) {
-            const foundPkg = trips.find(p => p.id === id);
-            if (foundPkg) {
-                setPkg(foundPkg);
-            }
-        }
-    }, [id, trips]);
+    }, [id]);
 
     if (isLoading) {
         return (
@@ -53,17 +55,10 @@ const PackageDetails = () => {
         return (
             <div className="min-h-screen pt-32 pb-20 flex items-center justify-center flex-col gap-4">
                 <h2 className="text-2xl font-serif font-bold text-primary">Viaje no encontrado</h2>
-                <button onClick={() => navigate('/destinos')} className="bg-secondary text-white px-6 py-2 rounded-full font-bold">Volver a los destinos</button>
+                <button onClick={() => navigate('/destinos')} className="bg-secondary text-white px-6 py-2 rounded-full font-bold cursor-pointer">Volver a los destinos</button>
             </div>
         );
     }
-
-    const formatTripDates = (startIso, endIso) => {
-        if (!startIso || !endIso) return 'Fechas Flexibles';
-        const start = new Date(startIso);
-        const end = new Date(endIso);
-        return `${format(start, 'dd MMM', { locale: es })} - ${format(end, 'dd MMM', { locale: es })}`;
-    };
 
     return (
         <div className="min-h-screen bg-gray-50 pt-20 pb-20 overflow-x-hidden">
@@ -181,10 +176,10 @@ const PackageDetails = () => {
                                 {pkg.itineraryText ? (
                                     <PDFDownloadLink
                                         document={<ItineraryPDF pkg={pkg} />}
-                                        fileName={`Itinerario_${pkg.title.replace(/\s+/g, '_')}.pdf`}
+                                        fileName={sanitizePdfFileName(pkg.title)}
                                         className="w-full bg-white border border-gray-200 hover:border-secondary hover:bg-blue-50/50 text-primary font-bold py-4 px-6 rounded-2xl transition-all shadow-sm hover:shadow-md flex items-center justify-center gap-3 group"
                                     >
-                                        {({ blob, url, loading, error }) => (
+                                        {({ loading }) => (
                                             <>
                                                 <div className="bg-blue-100 text-secondary p-2 rounded-xl group-hover:scale-110 transition-transform">
                                                     {loading ? <div className="animate-spin rounded-full h-5 w-5 border-2 border-secondary border-t-transparent"></div> : <MapPin size={20} />}
@@ -219,17 +214,19 @@ const PackageDetails = () => {
                         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5 }} className="bg-white rounded-3xl p-8 shadow-2xl shadow-gray-200/50 border border-gray-100 sticky top-28">
                             <div className="flex justify-between items-start mb-6">
                                 <div className="flex flex-col">
-                                    <span className="text-gray-400 font-bold uppercase text-xs tracking-wider mb-1">Desde</span>
+                                    {!isConsultPrice(pkg) && (
+                                        <span className="text-gray-400 font-bold uppercase text-xs tracking-wider mb-1">Desde</span>
+                                    )}
                                     <div className="flex items-end gap-3">
-                                        <span className={`font-sans font-bold text-primary leading-none ${pkg.price === 'Consultar Tarifa' ? 'text-2xl pt-2' : 'text-4xl'}`}>
-                                            {pkg.price}
+                                        <span className={`font-sans font-bold text-primary leading-none ${isConsultPrice(pkg) ? 'text-2xl pt-2' : 'text-4xl'}`}>
+                                            {getDisplayPrice(pkg)}
                                         </span>
-                                        {pkg.originalPrice && pkg.price !== 'Consultar Tarifa' && (
+                                        {hasDiscountOffer(pkg) && (
                                             <span className="text-lg text-gray-400 line-through font-medium mb-1">{pkg.originalPrice}</span>
                                         )}
                                     </div>
                                 </div>
-                                {pkg.originalPrice && pkg.price !== 'Consultar Tarifa' && (
+                                {hasDiscountOffer(pkg) && (
                                     <div className="bg-red-500 text-white text-[0.65rem] font-bold px-2 py-1 rounded-lg uppercase tracking-wider animate-pulse mt-1">
                                         Oferta
                                     </div>
@@ -242,10 +239,15 @@ const PackageDetails = () => {
                                 Los precios incluyen impuestos y cargos. Valores sujetos a disponibilidad al momento de reservar.
                             </p>
 
-                            <button className="w-full bg-secondary hover:bg-blue-600 text-white font-bold py-4 px-8 rounded-full shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all transform mb-4 text-lg cursor-pointer">
+                            <a
+                                href={buildReserveWhatsAppUrl(pkg.title)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="w-full bg-secondary hover:bg-blue-600 text-white font-bold py-4 px-8 rounded-full shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all transform mb-4 text-lg cursor-pointer flex items-center justify-center text-center"
+                            >
                                 Reservar Ahora
-                            </button>
-                            <a href={`https://wa.me/5493412517677?text=Hola,%20me%20interesa%20recibir%20m%C3%A1s%20informaci%C3%B3n%20sobre%20el%20viaje:%20${encodeURIComponent(pkg.title)}`} target="_blank" rel="noopener noreferrer" className="w-full bg-green-50 hover:bg-green-500 text-green-600 hover:text-white font-bold py-4 px-8 rounded-full transition-all transform flex items-center justify-center gap-2 border border-green-200 hover:border-green-500">
+                            </a>
+                            <a href={buildConsultWhatsAppUrl(pkg.title)} target="_blank" rel="noopener noreferrer" className="w-full bg-green-50 hover:bg-green-500 text-green-600 hover:text-white font-bold py-4 px-8 rounded-full transition-all transform flex items-center justify-center gap-2 border border-green-200 hover:border-green-500">
                                 Consultar por Asesor
                             </a>
                         </motion.div>
